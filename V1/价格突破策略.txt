@@ -1,0 +1,166 @@
+# 使用的数据是1分钟频率的（strategy-Stop_Hunt-V0/dataset/BTCUSDT_SPOT.h5），数据回测仅考虑btc(/Users/liuqinyu/Desktop/crypto/CTA/CTA_BT/cta_bt/Crypto/strategy-Stop_Hunt-V0/dataset/BTCUSDT_SPOT.h5)
+
+参数配置：
+window_B = 14d(20160)， window_S = 1d(1440), crit = 1 
+
+# 多单入场条件
+# 1. 大周期内价格下跌
+current_price < price.rolling(window_B).mean()
+current_price: 最新的15根分k的平均值
+
+# 2. 大周期内Taker Buy Volume和Taker Buy Ratio都在上升
+current_taker_buy > taker_buy.rolling(window_B).mean() + crit * taker_buy.rolling(window_B).std() & current_taker_buy_ratio > taker_buy_ratio.rolling(window_B).mean() + crit * taker_buy_ratio.rolling(window_B).std()
+current_taker_buy: 最新的15个taker_buy的平均值
+current_taker_buy_ratio：最新的15个taker_buy_ratio的平均值
+
+# 3. 小周期内出现价格反转(通过bias布林带来描述)“右侧确认”入场逻辑
+bias = (df['close'] - df['close'].rolling(window_S).mean()) # 价格偏差
+bias_ma = bias.rolling(window_S).mean() # 偏差MA
+bias_std = bias.rolling(window_S).std() # 偏差标准差
+current_bias > bias_ma + crit * bias_std
+
+current_bias: 最新的15个bias的平均值
+
+当全部多单入场条件都满足时，在下一分钟开多单
+
+# 多单出场条件
+current_bias < current_bias_ma - crit * current_bias_std
+
+当多单出场条件满足时，在下一分钟平多单
+
+current_bias: 最新的15个bias的平均值
+
+# 空单入场条件
+# 1. 大周期内价格上涨
+current_price > price.rolling(window_B).mean()
+current_price: 最新的15根分k的平均值
+
+# 2. 大周期内Taker Sell Volume和Taker Sell Ratio都在上升
+current_taker_sell > taker_sell.rolling(window_B).mean() + crit * taker_sell.rolling(window_B).std() & current_taker_sell_ratio > taker_sell_ratio.rolling(window_B).mean() + crit * taker_sell_ratio.rolling(window_B).std()
+current_taker_sell: 最新的15个taker_sell的平均值
+current_taker_sell_ratio：最新的15个taker_sell_ratio的平均值
+
+# 3. 小周期内出现价格反转(通过bias布林带来描述)“右侧确认”入场逻辑
+bias = (df['close'] - df['close'].rolling(window_S).mean()) # 价格偏差
+bias_ma = bias.rolling(window_S).mean() # 偏差MA
+bias_std = bias.rolling(window_S).std() # 偏差标准差
+current_bias < bias_ma - crit * bias_std
+
+current_bias: 最新的15个bias的平均值
+
+当全部空单入场条件都满足时，在下一分钟开空单
+
+# 空单出场条件
+current_bias > bias_ma + crit * bias_std
+
+当空单出场条件满足时，在下一分钟平空单
+
+
+目前策略表现：
+btc
+Strategy Parameters:
+  Big window: 20160 minutes (14.0 days)
+  Small window: 1440 minutes (1.0 days)
+  Bollinger multiplier: 1.0
+  Initial capital: 10.00 yuan
+  Position size: 1.00 yuan
+
+Trading Statistics:
+  Total trades: 763
+  Winning trades: 284
+  Losing trades: 479
+  Win rate: 37.22%
+
+Return Statistics:
+  Total return: 9.61%
+  Total PnL: 0.9609 yuan
+  Average PnL per trade: 0.0013 yuan
+  Average winning PnL: 0.0189 yuan
+  Average losing PnL: -0.0092 yuan
+  Final capital: 10.9609 yuan
+
+Risk Metrics:
+  Sharpe ratio: 0.0652
+  Maximum drawdown: 2.37%
+  Average holding time: 16.82 hours
+
+eth
+
+Strategy Parameters:
+  Big window: 20160 minutes (14.0 days)
+  Small window: 1440 minutes (1.0 days)
+  Bollinger multiplier: 1.0
+  Initial capital: 10.00 yuan
+  Position size: 1.00 yuan
+
+Trading Statistics:
+  Total trades: 745
+  Winning trades: 313
+  Losing trades: 432
+  Win rate: 42.01%
+
+Return Statistics:
+  Total return: 12.36%
+  Total PnL: 1.2359 yuan
+  Average PnL per trade: 0.0017 yuan
+  Average winning PnL: 0.0218 yuan
+  Average losing PnL: -0.0129 yuan
+  Final capital: 11.2359 yuan
+
+Risk Metrics:
+  Sharpe ratio: 0.0695
+  Maximum drawdown: 3.31%
+  Average holding time: 17.07 hours
+
+sol
+
+Strategy Parameters:
+  Big window: 20160 minutes (14.0 days)
+  Small window: 1440 minutes (1.0 days)
+  Bollinger multiplier: 1.0
+  Initial capital: 10.00 yuan
+  Position size: 1.00 yuan
+
+Trading Statistics:
+  Total trades: 711
+  Winning trades: 276
+  Losing trades: 433
+  Win rate: 38.82%
+
+Return Statistics:
+  Total return: 2.00%
+  Total PnL: 0.1999 yuan
+  Average PnL per trade: 0.0003 yuan
+  Average winning PnL: 0.0353 yuan
+  Average losing PnL: -0.0220 yuan
+  Final capital: 10.1999 yuan
+
+Risk Metrics:
+  Sharpe ratio: 0.0077
+  Maximum drawdown: 8.67%
+  Average holding time: 17.57 hours
+
+
+策略目前问题：
+1. 入场信号过多，且明显右侧，导致入场滞后
+2. Taker Volume条件过于宽松： 在熊市下跌后的筑底阶段，或者牛市上涨后的盘整阶段，Taker活动稍微活跃一点，就很容易长时间满足这个条件，从而导致这个滤网几乎失效，产生了大量“伪信号”。
+3. 将条件3从“突破”改为“回归”
+
+信号数目过多：条件2过于宽松；点位不佳：条件3过于滞后
+
+
+
+v2
+
+
+        # Long entry conditions
+        condition1 = current_price < price_mean_B  # Price below big period mean
+        condition2 = (current_taker_buy > taker_buy_volume_mean_B + self.crit * taker_buy_volume_std_B and 
+                     current_taker_buy_ratio > taker_buy_ratio_mean_B + self.crit * taker_buy_ratio_std_B)  # Rising buy volume and ratio with std deviation
+        condition3 = current_bias > bias_upper  # Price reversal signal (break above upper band)
+
+        # Short entry conditions
+        condition1 = current_price > price_mean_B  # Price above big period mean
+        condition2 = (current_taker_sell > taker_sell_volume_mean_B + self.crit * taker_sell_volume_std_B and 
+                     current_taker_sell_ratio > taker_sell_ratio_mean_B + self.crit * taker_sell_ratio_std_B)  # Rising sell volume and ratio with std deviation
+        condition3 = current_bias < bias_lower  # Price reversal signal (break below lower band)

@@ -1,0 +1,28 @@
+# 偏差 Bias 的统计通道（bias布林通道）
+
+        bias = (df['close'] - df['close'].rolling(window).mean()) # 价格偏差
+        bias_ma = bias.rolling(window).mean() # 偏差MA
+        bias_std = bias.rolling(window).std() # 偏差标准差
+        bias_upper = bias_ma + crit * bias_std
+        bias_lower = bias_ma - crit * bias_std
+
+        long_entry = (bias > bias_ma + crit * bias_std) & ...
+        long_exit = (bias < bias_ma - crit2 * bias_std)
+
+
+# 基于价格本身的通道（经典的布林带 Bollinger Bands）
+    # 1. 计算通道中轨：价格的移动平均线 (MA)
+    middle_band = df['close'].rolling(window).mean()
+    # 2. 计算价格波动性：价格的标准差 (Standard Deviation)
+    price_std = df['close'].rolling(window).std()
+    # 3. 计算通道上轨
+    upper_band = middle_band + crit * price_std
+    # 4. 计算通道下轨
+    lower_band = middle_band - crit * price_std
+
+    long_entry = (price > middle_band + crit * price_std) & ...
+    long_exit = (price < middle_band - crit2 * price_std)
+
+    # bias channel 在强趋势中的表现更优秀（上涨速率保持恒定，加速度bias不变，不会卖出）
+
+

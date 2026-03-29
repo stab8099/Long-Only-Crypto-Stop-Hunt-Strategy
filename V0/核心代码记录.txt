@@ -1,0 +1,630 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Stop Hunt Strategy - Entry Signal Detection Module
+Extracted entry signal related code from the complete strategy
+
+Core Strategy Features:
+1. Data frequency: 4 hours
+2. Strategy executes every 4 hours
+3. Small period: recent 5 days, big period: 5-65 days history
+4. Implements "one position at a time" rule - only detect entry signals when no position
+5. Long condition 2: current_price >= 0.8 * low_S + 0.2 * low_B
+6. Short condition 2: current_price <= 1.2 * high_B - 0.2 * high_S
+7. Volume comparison: recent 3x4h periods vs 4th-6th periods
+8. CVD smooth window: 12 hours (3x4h periods)
+9. Taker ratio thresholds: long 0.53, short 0.47
+
+Important Notes:
+- All input data (df) is 4-hour frequency
+- df contains complete historical data, functions slice internally as needed
+- Small period window: recent 5 days (30x4h periods)
+- Big period window: 5-65 days (30th-390th periods)
+- This module focuses on entry signal detection only, no position management or exit logic
+"""
+
+import pandas as pd
+
+def check_long_entry_conditions(df: pd.DataFrame, params: dict) -> bool:
+    """
+    Check long entry conditions using 4-hour frequency data
+    
+    Entry Conditions:
+    1. Small period low (recent 5D) < big period low (5D-65D)
+    2. Small period close price shows reversal from small period low
+    3. Volume surge (recent 3x4h periods vs 4th-6th periods)
+    4. High taker buy ratio in small period volume
+    5. Price made new low but CVD didn't make new low vs big period
+    
+    Args:
+        df: 4-hour frequency complete historical data, must contain:
+            - open, high, low, close: OHLC price data
+            - volume: trading volume
+            - taker_buy_volume: active buy volume
+            - cvd: cumulative volume delta
+        params: strategy parameters:
+            - volume_multiplier (float): volume multiplier threshold, default 1.5
+            - taker_buy_ratio_threshold (float): taker buy ratio threshold, default 0.53
+            - cvd_smooth_window (int): CVD smooth window, default 3 (12 hours)
+        
+    Returns:
+        bool: whether long entry conditions are satisfied
+    """
+    try:
+        # Ensure sufficient data
+        small_period_days = 5  # Recent 5 days small period data
+        big_period_start = 5   # Big period starts from day 5
+        big_period_end = 65    # Big period ends at day 65
+        
+        # Calculate required data length (6x4h periods per day)
+        small_bars_needed = small_period_days * 6
+        big_bars_needed = big_period_end * 6
+        
+        if len(df) < big_bars_needed:
+            return False
+        
+        # Condition 1: Small period low (recent 5D) < big period low (5D-65D)
+        recent_S = df.iloc[-small_bars_needed:]  # Recent 5 days small period data
+        historical_B = df.iloc[-(big_period_end*6):-(big_period_start*6)]  # 5D-65D big period data
+        
+        low_S = recent_S['low'].min()
+        low_B = historical_B['low'].min()
+        condition1 = low_S < low_B
+        
+        # Condition 2: Small period close price reversal from small period low
+        # New formula: current_price >= 0.98 * low_S + 0.02 * low_B
+        current_price = df['close'].iloc[-1]
+        threshold_price_long = 0.98 * low_S + 0.02 * low_B
+        condition2 = current_price >= threshold_price_long
+        
+        # Condition 3: Volume surge
+        # Compare recent 3x4h volume sum vs 4th-6th period volume sum
+        if len(df) < 6:
+            return False
+            
+        recent_volume_sum = df['volume'].iloc[-3:].sum()  # Recent 3 periods
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()  # 4th-6th periods
+        volume_multiplier = params.get('volume_multiplier', 1.3)
+        condition3 = recent_volume_sum > prev_volume_sum * volume_multiplier
+        
+        # Condition 4: High taker buy ratio in small period volume
+        if len(df) < 6:
+            return False
+
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_buy_volume = df['taker_buy_volume'].iloc[-3:].sum()
+        taker_buy_ratio_threshold = params.get('taker_buy_ratio_threshold', 0.53)
+        condition4 = (taker_buy_volume / current_volume) >= taker_buy_ratio_threshold if current_volume > 0 else False
+        
+        # Condition 5: Price made new low but CVD didn't make new low vs big period
+        # CVD smooth window: 12 hours (3x4h periods)
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)  # 12h = 3 * 4h
+        
+        # Find big period low time
+        low_B_idx = historical_B['low'].idxmin()
+        
+        # Find small period low time
+        low_S_idx = recent_S['low'].idxmin()
+        
+        # Calculate CVD using 4-hour data
+        try:
+            # CVD at big period low (average of previous 3x4h periods)
+            low_B_pos = df.index.get_loc(low_B_idx)
+            if low_B_pos >= cvd_smooth_window:
+                cvd_window_B = df['cvd'].iloc[low_B_pos - cvd_smooth_window + 1 : low_B_pos + 1]
+                avg_cvd_at_low_B = cvd_window_B.mean()
+            else:
+                return False
+                
+            # CVD at small period low (average of previous 3x4h periods)
+            low_S_pos = df.index.get_loc(low_S_idx)
+            if low_S_pos >= cvd_smooth_window:
+                cvd_window_S = df['cvd'].iloc[low_S_pos - cvd_smooth_window + 1 : low_S_pos + 1]
+                avg_cvd_at_low_S = cvd_window_S.mean()
+            else:
+                return False
+                
+        except (KeyError, IndexError):
+            return False
+        
+        condition5 = avg_cvd_at_low_S > avg_cvd_at_low_B
+        
+        return condition1 and condition2 and condition3 and condition4 and condition5
+        
+    except Exception:
+        return False
+
+def check_short_entry_conditions(df: pd.DataFrame, params: dict) -> bool:
+    """
+    Check short entry conditions using 4-hour frequency data
+    
+    Entry Conditions:
+    1. Small period high (recent 5D) > big period high (5D-65D)
+    2. Small period close price shows reversal from small period high
+    3. Volume surge (recent 3x4h periods vs 4th-6th periods)
+    4. High taker sell ratio in small period volume
+    5. Price made new high but CVD didn't make new high vs big period
+    
+    Args:
+        df: 4-hour frequency complete historical data, must contain:
+            - open, high, low, close: OHLC price data
+            - volume: trading volume
+            - taker_buy_volume: active buy volume (used to calculate sell volume)
+            - cvd: cumulative volume delta
+        params: strategy parameters:
+            - volume_multiplier (float): volume multiplier threshold, default 1.5
+            - taker_sell_ratio_threshold (float): taker sell ratio threshold, default 0.47
+            - cvd_smooth_window (int): CVD smooth window, default 3 (12 hours)
+        
+    Returns:
+        bool: whether short entry conditions are satisfied
+    """
+    try:
+        # Ensure sufficient data
+        small_period_days = 5  # Recent 5 days small period data
+        big_period_end = 65    # Big period ends at day 65
+        
+        # Calculate required data length (6x4h periods per day)
+        small_bars_needed = small_period_days * 6
+        big_bars_needed = big_period_end * 6
+        
+        if len(df) < big_bars_needed:
+            return False
+        
+        # Condition 1: Small period high (recent 5D) > big period high (5D-65D)
+        recent_S = df.iloc[-small_bars_needed:]  # Recent 5 days small period data
+        historical_B = df.iloc[-big_bars_needed:-small_bars_needed]  # 5D-65D big period data
+        
+        high_S = recent_S['high'].max()
+        high_B = historical_B['high'].max()
+        condition_1 = high_S > high_B
+        
+        # Condition 2: Small period close price reversal from small period high
+        # New formula: current_price <= 1.2 * high_B - 0.2 * high_S
+        current_price = df['close'].iloc[-1]
+        threshold_price_short = 1.05 * high_B - 0.05 * high_S
+        condition_2 = current_price <= threshold_price_short
+        
+        # Condition 3: Volume surge
+        # Compare recent 3x4h volume sum vs 4th-6th period volume sum
+        if len(df) < 6:
+            return False
+            
+        recent_volume_sum = df['volume'].iloc[-3:].sum()  # Recent 3 periods
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()  # 4th-6th periods
+        volume_multiplier = params.get('volume_multiplier', 1.3)
+        condition_3 = recent_volume_sum > prev_volume_sum * volume_multiplier
+        
+        # Condition 4: High taker sell ratio in small period volume
+        if len(df) < 6:
+            return False
+
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_sell_volume = df['taker_sell_volume'].iloc[-3:].sum()
+        taker_sell_ratio_threshold = params.get('taker_sell_ratio_threshold', 0.53)
+        condition_4 = (taker_sell_volume / current_volume) >= taker_sell_ratio_threshold if current_volume > 0 else False
+        
+        # Condition 5: Price made new high but CVD didn't make new high vs big period
+        # CVD smooth window: 12 hours (3x4h periods)
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)  # 12h = 3 * 4h
+        
+        # Find big period high time
+        high_B_idx = historical_B['high'].idxmax()
+        
+        # Find small period high time
+        high_S_idx = recent_S['high'].idxmax()
+        
+        # Calculate CVD using 4-hour data
+        try:
+            # CVD at big period high (average of previous 3x4h periods)
+            high_B_pos = df.index.get_loc(high_B_idx)
+            if high_B_pos >= cvd_smooth_window:
+                cvd_window_B = df['cvd'].iloc[high_B_pos - cvd_smooth_window + 1 : high_B_pos + 1]
+                avg_cvd_at_high_B = cvd_window_B.mean()
+            else:
+                return False
+                
+            # CVD at small period high (average of previous 3x4h periods)
+            high_S_pos = df.index.get_loc(high_S_idx)
+            if high_S_pos >= cvd_smooth_window:
+                cvd_window_S = df['cvd'].iloc[high_S_pos - cvd_smooth_window + 1 : high_S_pos + 1]
+                avg_cvd_at_high_S = cvd_window_S.mean()
+            else:
+                return False
+                
+        except (KeyError, IndexError):
+            return False
+        
+        condition_5 = avg_cvd_at_high_S < avg_cvd_at_high_B
+        
+        return condition_1 and condition_2 and condition_3 and condition_4 and condition_5
+        
+    except Exception:
+        return False
+
+def get_detailed_long_params(df: pd.DataFrame, params: dict) -> dict:
+    """
+    Extract detailed parameter values for long entry signals
+    
+    Args:
+        df: 4-hour frequency complete historical data
+        params: strategy parameter dictionary
+        
+    Returns:
+        dict: detailed parameter values
+    """
+    try:
+        small_period_days = 5
+        big_period_start = 5
+        big_period_end = 65
+        small_bars_needed = small_period_days * 6
+        
+        recent_S = df.iloc[-small_bars_needed:]  # Recent 5 days small period data
+        historical_B = df.iloc[-(big_period_end*6):-(big_period_start*6)]  # 5D-65D big period data
+        
+        # Calculate all required parameters
+        low_S = recent_S['low'].min()
+        low_B = historical_B['low'].min()
+        current_price = df['close'].iloc[-1]
+        threshold_price = 0.8 * low_S + 0.2 * low_B
+        
+        # Volume parameters
+        recent_volume_sum = df['volume'].iloc[-3:].sum()
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()
+        volume_ratio = recent_volume_sum / prev_volume_sum if prev_volume_sum > 0 else 0
+        
+        # Taker volume ratios
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_buy_volume = df['taker_buy_volume'].iloc[-3:].sum()
+        taker_sell_volume = df['taker_sell_volume'].iloc[-3:].sum() if 'taker_sell_volume' in df.columns else (current_volume - taker_buy_volume)
+        taker_buy_ratio = taker_buy_volume / current_volume if current_volume > 0 else 0
+        taker_sell_ratio = taker_sell_volume / current_volume if current_volume > 0 else 0
+        
+        # CVD parameters
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)
+        low_B_idx = historical_B['low'].idxmin()
+        low_S_idx = recent_S['low'].idxmin()
+        
+        # Calculate CVD averages
+        low_B_pos = df.index.get_loc(low_B_idx)
+        low_S_pos = df.index.get_loc(low_S_idx)
+        
+        avg_cvd_at_low_B = 0
+        avg_cvd_at_low_S = 0
+        
+        if low_B_pos >= cvd_smooth_window:
+            cvd_window_B = df['cvd'].iloc[low_B_pos - cvd_smooth_window + 1 : low_B_pos + 1]
+            avg_cvd_at_low_B = cvd_window_B.mean()
+            
+        if low_S_pos >= cvd_smooth_window:
+            cvd_window_S = df['cvd'].iloc[low_S_pos - cvd_smooth_window + 1 : low_S_pos + 1]
+            avg_cvd_at_low_S = cvd_window_S.mean()
+        
+        # For long signals, we also need high values (set to 0 as they're not used)
+        high_S = 0
+        high_B = 0
+        high_B_idx = ""
+        high_S_idx = ""
+        avg_cvd_at_high_B = 0
+        avg_cvd_at_high_S = 0
+        
+        return {
+            'low_S': low_S,
+            'low_B': low_B,
+            'threshold_price': threshold_price,
+            'recent_volume_sum': recent_volume_sum,
+            'prev_volume_sum': prev_volume_sum,
+            'recent_volume_sum/prev_volume_sum': volume_ratio,
+            'taker_buy_volume/current_volume': taker_buy_ratio,
+            'taker_sell_volume/current_volume': taker_sell_ratio,
+            'low_B_idx': str(low_B_idx),
+            'low_S_idx': str(low_S_idx),
+            'avg_cvd_at_low_B': avg_cvd_at_low_B,
+            'avg_cvd_at_low_S': avg_cvd_at_low_S,
+            'high_S': high_S,
+            'high_B': high_B,
+            'high_B_idx': high_B_idx,
+            'high_S_idx': high_S_idx,
+            'avg_cvd_at_high_B': avg_cvd_at_high_B,
+            'avg_cvd_at_high_S': avg_cvd_at_high_S
+        }
+        
+    except Exception as e:
+        # Return empty values if calculation fails
+        return {
+            'low_S': 0, 'low_B': 0, 'threshold_price': 0,
+            'recent_volume_sum': 0, 'prev_volume_sum': 0, 'recent_volume_sum/prev_volume_sum': 0,
+            'taker_buy_volume/current_volume': 0, 'taker_sell_volume/current_volume': 0,
+            'low_B_idx': "", 'low_S_idx': "", 'avg_cvd_at_low_B': 0, 'avg_cvd_at_low_S': 0,
+            'high_S': 0, 'high_B': 0, 'high_B_idx': "", 'high_S_idx': "",
+            'avg_cvd_at_high_B': 0, 'avg_cvd_at_high_S': 0
+        }
+
+def get_detailed_short_params(df: pd.DataFrame, params: dict) -> dict:
+    """
+    Extract detailed parameter values for short entry signals
+    
+    Args:
+        df: 4-hour frequency complete historical data  
+        params: strategy parameter dictionary
+        
+    Returns:
+        dict: detailed parameter values
+    """
+    try:
+        small_period_days = 5
+        big_period_end = 65
+        small_bars_needed = small_period_days * 6
+        
+        recent_S = df.iloc[-small_bars_needed:]  # Recent 5 days small period data
+        historical_B = df.iloc[-big_period_end*6:-small_bars_needed]  # 5D-65D big period data
+        
+        # Calculate all required parameters
+        high_S = recent_S['high'].max()
+        high_B = historical_B['high'].max()
+        current_price = df['close'].iloc[-1]
+        threshold_price = 1.2 * high_B - 0.2 * high_S
+        
+        # Volume parameters
+        recent_volume_sum = df['volume'].iloc[-3:].sum()
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()
+        volume_ratio = recent_volume_sum / prev_volume_sum if prev_volume_sum > 0 else 0
+        
+        # Taker volume ratios
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_buy_volume = df['taker_buy_volume'].iloc[-3:].sum()
+        taker_sell_volume = df['taker_sell_volume'].iloc[-3:].sum() if 'taker_sell_volume' in df.columns else (current_volume - taker_buy_volume)
+        taker_buy_ratio = taker_buy_volume / current_volume if current_volume > 0 else 0
+        taker_sell_ratio = taker_sell_volume / current_volume if current_volume > 0 else 0
+        
+        # CVD parameters
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)
+        high_B_idx = historical_B['high'].idxmax()
+        high_S_idx = recent_S['high'].idxmax()
+        
+        # Calculate CVD averages
+        high_B_pos = df.index.get_loc(high_B_idx)
+        high_S_pos = df.index.get_loc(high_S_idx)
+        
+        avg_cvd_at_high_B = 0
+        avg_cvd_at_high_S = 0
+        
+        if high_B_pos >= cvd_smooth_window:
+            cvd_window_B = df['cvd'].iloc[high_B_pos - cvd_smooth_window + 1 : high_B_pos + 1]
+            avg_cvd_at_high_B = cvd_window_B.mean()
+            
+        if high_S_pos >= cvd_smooth_window:
+            cvd_window_S = df['cvd'].iloc[high_S_pos - cvd_smooth_window + 1 : high_S_pos + 1]
+            avg_cvd_at_high_S = cvd_window_S.mean()
+        
+        # For short signals, we also need low values (set to 0 as they're not used)
+        low_S = 0
+        low_B = 0
+        low_B_idx = ""
+        low_S_idx = ""
+        avg_cvd_at_low_B = 0
+        avg_cvd_at_low_S = 0
+        
+        return {
+            'low_S': low_S,
+            'low_B': low_B,
+            'threshold_price': threshold_price,
+            'recent_volume_sum': recent_volume_sum,
+            'prev_volume_sum': prev_volume_sum,
+            'recent_volume_sum/prev_volume_sum': volume_ratio,
+            'taker_buy_volume/current_volume': taker_buy_ratio,
+            'taker_sell_volume/current_volume': taker_sell_ratio,
+            'low_B_idx': low_B_idx,
+            'low_S_idx': low_S_idx,
+            'avg_cvd_at_low_B': avg_cvd_at_low_B,
+            'avg_cvd_at_low_S': avg_cvd_at_low_S,
+            'high_S': high_S,
+            'high_B': high_B,
+            'high_B_idx': str(high_B_idx),
+            'high_S_idx': str(high_S_idx),
+            'avg_cvd_at_high_B': avg_cvd_at_high_B,
+            'avg_cvd_at_high_S': avg_cvd_at_high_S
+        }
+        
+    except Exception as e:
+        # Return empty values if calculation fails
+        return {
+            'low_S': 0, 'low_B': 0, 'threshold_price': 0,
+            'recent_volume_sum': 0, 'prev_volume_sum': 0, 'recent_volume_sum/prev_volume_sum': 0,
+            'taker_buy_volume/current_volume': 0, 'taker_sell_volume/current_volume': 0,
+            'low_B_idx': "", 'low_S_idx': "", 'avg_cvd_at_low_B': 0, 'avg_cvd_at_low_S': 0,
+            'high_S': 0, 'high_B': 0, 'high_B_idx': "", 'high_S_idx': "",
+            'avg_cvd_at_high_B': 0, 'avg_cvd_at_high_S': 0
+        }
+
+def detect_entry_signals(df: pd.DataFrame, params: dict) -> dict:
+    """
+    Main function for detecting entry signals - implements "one position at a time" rule
+    
+    This function focuses on entry signal detection without position management.
+    In actual trading, call this function only when no position is held.
+    
+    Args:
+        df: 4-hour frequency complete historical data
+        params: strategy parameter dictionary
+        
+    Returns:
+        dict: entry signal detection results containing:
+            - long_signal (bool): whether there's a long entry signal
+            - short_signal (bool): whether there's a short entry signal
+            - signal_type (str): signal type ('long', 'short', 'none')
+            - current_price (float): current price
+            - signal_strength (dict): condition satisfaction status (for debugging)
+            - detailed_params (dict): detailed parameter values when signal is detected
+    """
+    
+    result = {
+        'long_signal': False,
+        'short_signal': False,
+        'signal_type': 'none',
+        'current_price': df['close'].iloc[-1] if len(df) > 0 else 0.0,
+        'signal_strength': {
+            'long_conditions': {},
+            'short_conditions': {}
+        },
+        'detailed_params': {}
+    }
+    
+    # Check if sufficient data available
+    min_bars_needed = 65 * 6  # 65 days * 6x4h periods = 390 periods
+    if len(df) < min_bars_needed:
+        return result
+    
+    # Check long entry conditions
+    long_signal = check_long_entry_conditions(df, params)
+    if long_signal:
+        result['long_signal'] = True
+        result['signal_type'] = 'long'
+        # Get detailed parameters for long signal
+        result['detailed_params'] = get_detailed_long_params(df, params)
+    
+    # Check short entry conditions (only when no long signal, implements "one position at a time")
+    elif check_short_entry_conditions(df, params):
+        result['short_signal'] = True
+        result['signal_type'] = 'short'
+        # Get detailed parameters for short signal
+        result['detailed_params'] = get_detailed_short_params(df, params)
+    
+    return result
+
+def get_entry_signal_details(df: pd.DataFrame, params: dict) -> dict:
+    """
+    Get detailed entry signal information for analysis and debugging
+    
+    Args:
+        df: 4-hour frequency complete historical data
+        params: strategy parameter dictionary
+        
+    Returns:
+        dict: detailed signal analysis results
+    """
+    
+    details = {
+        'data_length': len(df),
+        'current_price': df['close'].iloc[-1] if len(df) > 0 else 0.0,
+        'long_analysis': {},
+        'short_analysis': {},
+        'data_requirements': {
+            'min_bars_needed': 65 * 6,
+            'has_sufficient_data': len(df) >= 65 * 6
+        }
+    }
+    
+    if len(df) < 65 * 6:
+        details['error'] = 'Insufficient data for analysis'
+        return details
+    
+    # Analyze long conditions
+    try:
+        small_period_days = 5
+        big_period_start = 5
+        big_period_end = 65
+        small_bars_needed = small_period_days * 6
+        
+        recent_S = df.iloc[-small_bars_needed:]
+        historical_B = df.iloc[-(big_period_end*6):-(big_period_start*6)]
+        
+        low_S = recent_S['low'].min()
+        low_B = historical_B['low'].min()
+        current_price = df['close'].iloc[-1]
+        
+        details['long_analysis'] = {
+            'condition1': {
+                'low_S': low_S,
+                'low_B': low_B,
+                'satisfied': low_S < low_B
+            },
+            'condition2': {
+                'current_price': current_price,
+                'threshold_price': 0.8 * low_S + 0.2 * low_B,
+                'satisfied': current_price >= (0.8 * low_S + 0.2 * low_B)
+            },
+            'condition3': {
+                'recent_volume': df['volume'].iloc[-3:].sum(),
+                'prev_volume': df['volume'].iloc[-6:-3].sum(),
+                'volume_multiplier': params.get('volume_multiplier', 1.5),
+                'satisfied': df['volume'].iloc[-3:].sum() > df['volume'].iloc[-6:-3].sum() * params.get('volume_multiplier', 1.5)
+            }
+        }
+        
+    except Exception as e:
+        details['long_analysis']['error'] = str(e)
+    
+    # Analyze short conditions
+    try:
+        recent_S = df.iloc[-small_bars_needed:]
+        historical_B = df.iloc[-big_period_end*6:-small_bars_needed]
+        
+        high_S = recent_S['high'].max()
+        high_B = historical_B['high'].max()
+        current_price = df['close'].iloc[-1]
+        
+        details['short_analysis'] = {
+            'condition1': {
+                'high_S': high_S,
+                'high_B': high_B,
+                'satisfied': high_S > high_B
+            },
+            'condition2': {
+                'current_price': current_price,
+                'threshold_price': 1.2 * high_B - 0.2 * high_S,
+                'satisfied': current_price <= (1.2 * high_B - 0.2 * high_S)
+            },
+            'condition3': {
+                'recent_volume': df['volume'].iloc[-3:].sum(),
+                'prev_volume': df['volume'].iloc[-6:-3].sum(),
+                'volume_multiplier': params.get('volume_multiplier', 1.5),
+                'satisfied': df['volume'].iloc[-3:].sum() > df['volume'].iloc[-6:-3].sum() * params.get('volume_multiplier', 1.5)
+            }
+        }
+        
+    except Exception as e:
+        details['short_analysis']['error'] = str(e)
+    
+    return details
+
+if __name__ == "__main__":
+    print("Stop Hunt Strategy - Entry Signal Detection Module")
+    print("=" * 50)
+    print("\nFeatures:")
+    print("✓ Entry signal detection extracted from complete strategy")
+    print("✓ Implements 'one position at a time' rule")
+    print("✓ Data frequency: 4 hours")
+    print("✓ Small period: recent 5 days (30x4h periods)")
+    print("✓ Big period: 5-65 days (30th-390th periods)")
+    print("✓ Long conditions: 5 conditions must all be satisfied")
+    print("✓ Short conditions: 5 conditions must all be satisfied")
+    
+    print("\nRequired data columns:")
+    print("- open, high, low, close: OHLC price data")
+    print("- volume: trading volume")
+    print("- taker_buy_volume: active buy volume")
+    print("- cvd: cumulative volume delta")
+    
+    print("\nRecommended parameter settings:")
+    params_example = {
+        'volume_multiplier': 1.5,
+        'taker_buy_ratio_threshold': 0.53,
+        'taker_sell_ratio_threshold': 0.47,
+        'cvd_smooth_window': 3,
+    }
+    
+    for key, value in params_example.items():
+        print(f"- {key}: {value}")
+    
+    print("\nUsage examples:")
+    print("# Detect entry signals")
+    print("signals = detect_entry_signals(df, params)")
+    print("if signals['long_signal']:")
+    print("    print('Long entry signal detected')")
+    print("elif signals['short_signal']:")
+    print("    print('Short entry signal detected')")
+    print("")
+    print("# Get detailed analysis")
+    print("details = get_entry_signal_details(df, params)")
+    print("print(details['long_analysis'])")

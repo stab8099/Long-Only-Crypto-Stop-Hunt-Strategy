@@ -1,0 +1,224 @@
+  - check_long_entry_conditions: "能开多单吗?" (True/False)
+  - get_detailed_long_params: "开多单时记录所有数据" (详细参数)
+  位于detect_entry_signals内部，用于单纯的参数计算
+  - detect_entry_signals: "统一检测入场信号" (完整结果) - validate_strategy_dc_data.py调用的函数
+  - get_entry_signal_details: "让我看看各条件状态" (调试分析，任何时候都能调用，包括不满足多单的时刻)
+
+# 做多条件
+        # Condition 1: Small period low (recent 5D) < big period low (5D-65D)
+        recent_S = df.iloc[-small_bars_needed:]  # Recent 5 days small period data
+        historical_B = df.iloc[-(big_period_end*6):-(big_period_start*6)]  # 5D-65D big period data
+        
+        low_S = recent_S['low'].min()
+        low_B = historical_B['low'].min()
+        condition1 = low_S < low_B
+        
+        # Condition 2: Small period close price reversal from small period low
+        # New formula: current_price >= 0.98 * low_S + 0.02 * low_B
+        current_price = df['close'].iloc[-1]
+        threshold_price_long = 0.98 * low_S + 0.02 * low_B
+        condition2 = current_price >= threshold_price_long
+        
+        # Condition 3: Volume surge
+        # Compare recent 3x4h volume sum vs 4th-6th period volume sum
+        if len(df) < 6:
+            return False
+            
+        recent_volume_sum = df['volume'].iloc[-3:].sum()  # Recent 3 periods
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()  # 4th-6th periods
+        volume_multiplier = params.get('volume_multiplier', 1.3)
+        condition3 = recent_volume_sum > prev_volume_sum * volume_multiplier
+        
+        # Condition 4: High taker buy ratio in small period volume
+        if len(df) < 6:
+            return False
+
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_buy_volume = df['taker_buy_volume'].iloc[-3:].sum()
+        taker_buy_ratio_threshold = params.get('taker_buy_ratio_threshold', 0.53)
+        condition4 = (taker_buy_volume / current_volume) >= taker_buy_ratio_threshold if current_volume > 0 else False
+        
+
+# 新condition5:
+# Condition 5: Using your custom formula with corrected logic
+        # Goal: CVD's drop percentage < coefficient * Price's drop percentage
+        
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)
+        # Get the coefficient for comparison, default to 0.8 as in your example
+        divergence_coefficient = params.get('divergence_coefficient', 0.8)
+
+        # Find big period low time and value
+        low_B_idx = historical_B['low'].idxmin()
+        low_B = historical_B['low'].min() 
+
+        # Find small period low time and value
+        low_S_idx = recent_S['low'].idxmin()
+        low_S = recent_S['low'].min()
+        
+        # Ensure prices are valid for calculation
+        if low_B <= 0:
+            return False
+
+        # The try-except block will catch ZeroDivisionError if avg_cvd_at_low_B is 0
+        try:
+            # CVD at big period low (average over smooth window)
+            low_B_pos = df.index.get_loc(low_B_idx)
+            if low_B_pos >= cvd_smooth_window:
+                cvd_window_B = df['cvd'].iloc[low_B_pos - cvd_smooth_window + 1 : low_B_pos + 1]
+                avg_cvd_at_low_B = cvd_window_B.mean()
+            else:
+                return False
+                
+            # CVD at small period low (average over smooth window)
+            low_S_pos = df.index.get_loc(low_S_idx)
+            if low_S_pos >= cvd_smooth_window:
+                cvd_window_S = df['cvd'].iloc[low_S_pos - cvd_smooth_window + 1 : low_S_pos + 1]
+                avg_cvd_at_low_S = cvd_window_S.mean()
+            else:
+                return False
+
+            # --- Start of Your Formula Implementation ---
+
+            # If CVD has risen (absolute divergence), the condition is automatically met.
+            if avg_cvd_at_low_S >= avg_cvd_at_low_B:
+                condition5 = True
+            else:
+                # Calculate the Left Hand Side (LHS) of your formula
+                # This line will raise ZeroDivisionError if avg_cvd_at_low_B is 0, which will be caught.
+                cvd_drop_ratio = (avg_cvd_at_low_B - avg_cvd_at_low_S) / avg_cvd_at_low_B
+
+                # Calculate the Right Hand Side (RHS) of your formula
+                # We use low_B and low_S for avg_price_at_low_B and avg_price_at_low_S
+                price_drop_ratio = (low_B - low_S) / low_B
+                
+                # Apply the condition with the corrected comparison operator (<)
+                condition5 = cvd_drop_ratio < divergence_coefficient * price_drop_ratio
+
+            # --- End of Your Formula Implementation ---
+
+        except (KeyError, IndexError, ZeroDivisionError):
+            # Added ZeroDivisionError to the catch list as requested
+            return False
+        
+        # The final boolean result is stored in condition5
+        # It will be combined with other conditions outside this block.
+
+# 做空条件
+# Condition 1: 小周期价格的最高点（最近5D）高于大周期价格的最高点（5D-65D）
+        recent_S = df.iloc[-small_bars_needed:]  # 最近5天的小周期数据
+        historical_B = df.iloc[-big_bars_needed:-small_bars_needed]  # 5D-65D的大周期数据
+        
+        high_S = recent_S['high'].max()
+        high_B = historical_B['high'].max()
+        condition_1 = high_S > high_B
+        
+        # Condition 2: 小周期收盘价格跟小周期的最高点相比出现一定幅度的反转
+        # 新公式: 最新价格 <= 1.2 * high_B - 0.2 * high_S
+        current_price = df['close'].iloc[-1]
+        threshold_price = 1.2 * high_B - 0.2 * high_S
+        condition_2 = current_price <= threshold_price
+        
+        # Condition 3: 交易量剧增
+        # 用最新的3个4小时的交易量之和与最新的第4-6个4小时的交易量之和比较
+        if len(df) < 6:
+            return False
+            
+        recent_volume_sum = df['volume'].iloc[-3:].sum()  # 最新3个周期
+        prev_volume_sum = df['volume'].iloc[-6:-3].sum()  # 第4-6个周期
+        volume_multiplier = params.get('volume_multiplier', 1.5)
+        condition_3 = recent_volume_sum > prev_volume_sum * volume_multiplier
+        
+        # Condition 4: 小周期内的Taker Sell在小周期的交易量中占比较高
+        if len(df) < 6:
+            return False
+
+        current_volume = df['volume'].iloc[-3:].sum()
+        taker_sell_volume = df['taker_buy_volume'].iloc[-3:].sum()
+        # 空单使用taker_sell_ratio = 1 - taker_buy_ratio = 1 - 0.53 = 0.47
+        taker_sell_ratio_threshold = params.get('taker_sell_ratio_threshold', 0.47)
+        condition_4 = (taker_sell_volume / current_volume) >= taker_sell_ratio_threshold if current_volume > 0 else False
+        
+
+# 做空条件5：
+# Condition 5: Using your custom formula for shorts (Relative Divergence)
+        # Goal: CVD's rise percentage < coefficient * Price's rise percentage
+
+        cvd_smooth_window = params.get('cvd_smooth_window', 3)
+        # Get the coefficient for comparison, default to 0.8
+        divergence_coefficient = params.get('divergence_coefficient', 0.8)
+
+        # Find big period high time and value
+        high_B_idx = historical_B['high'].idxmax()
+        high_B = historical_B['high'].max()
+
+        # Find small period high time and value
+        high_S_idx = recent_S['high'].idxmax()
+        high_S = recent_S['high'].max()
+
+        # Ensure prices are valid for calculation
+        if high_B <= 0:
+            return False
+
+        # The try-except block will catch ZeroDivisionError if avg_cvd_at_high_B is 0
+        try:
+            # CVD at big period high (average over smooth window)
+            high_B_pos = df.index.get_loc(high_B_idx)
+            if high_B_pos >= cvd_smooth_window:
+                cvd_window_B = df['cvd'].iloc[high_B_pos - cvd_smooth_window + 1 : high_B_pos + 1]
+                avg_cvd_at_high_B = cvd_window_B.mean()
+            else:
+                return False
+                
+            # CVD at small period high (average over smooth window)
+            high_S_pos = df.index.get_loc(high_S_idx)
+            if high_S_pos >= cvd_smooth_window:
+                cvd_window_S = df['cvd'].iloc[high_S_pos - cvd_smooth_window + 1 : high_S_pos + 1]
+                avg_cvd_at_high_S = cvd_window_S.mean()
+            else:
+                return False
+
+            # --- Start of Your Formula Implementation for Shorts ---
+
+            # If CVD has fallen (absolute bearish divergence), the condition is automatically met.
+            if avg_cvd_at_high_S <= avg_cvd_at_high_B:
+                condition_5 = True
+            else:
+                # Calculate the CVD rise ratio
+                # This line will raise ZeroDivisionError if avg_cvd_at_high_B is 0, which will be caught.
+                cvd_rise_ratio = (avg_cvd_at_high_S - avg_cvd_at_high_B) / avg_cvd_at_high_B
+
+                # Calculate the Price rise ratio
+                price_rise_ratio = (high_S - high_B) / high_B
+                
+                # Apply the condition: CVD's rise is weaker than the price's rise
+                condition_5 = cvd_rise_ratio < divergence_coefficient * price_rise_ratio
+
+            # --- End of Your Formula Implementation for Shorts ---
+
+        except (KeyError, IndexError, ZeroDivisionError):
+            # Added ZeroDivisionError to the catch list as requested
+            return False
+        
+        # The final boolean result is stored in condition_5
+        # It will be combined with other conditions like:
+        # return condition_1 and condition_2 and condition_3 and condition_4 and condition_5
+
+
+  总结
+
+  | 方面   | get_detailed_long_params | get_entry_signal_details |
+  |------|--------------------------|--------------------------|
+  | 性质   | 交易执行工具                   | 分析调试工具                   |
+  | 调用频率 | 仅在开仓时                    | 随时可调用                    |
+  | 数据范围 | 完整参数集                    | 关键条件分析                   |
+  | 主要用户 | 交易系统、风控模块                | 策略开发者、分析师                |
+  | 输出格式 | 数值型参数                    | 条件满足状态                   |
+
+  简单来说：
+  - get_detailed_long_params: "我要开仓了，记录所有重要数据"
+  - get_entry_signal_details: "让我看看现在各个条件什么情况"
+
+  check_long_entry_conditions 函数
+    作用: 检查是否满足多单入场条件的核心判断函数
+
+validate_strategy_dc_data.py 调用了 strategy_entry.py 的 detect_entry_signals 函数。

@@ -1,0 +1,16 @@
+以做多条件为例：（希望抓的不是单纯的爆仓而造成的主动买入量？，而是爆仓+主动买入量）
+# 爆单的好处：吃taker fee+爆仓fee
+1. ma下跌
+2. taker buy值变高且占比变高
+3. 价格反转（价格突破通道）
+
+1. ma下跌
+2. taker buy值变高且占比变高
+3. 再来一根k线，虽然价格波动幅度不大，但是taker buy ratio占比很高
+
+        bias = (df['close'] - df['close'].rolling(window).mean()) # 价格偏差
+        bias_ma = bias.rolling(window).mean() # 偏差MA
+        bias_std = bias.rolling(window).std() # 偏差标准差
+        bias_upper = bias_ma + crit * bias_std
+        bias_lower = bias_ma - crit * bias_std
+

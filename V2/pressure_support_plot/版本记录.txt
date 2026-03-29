@@ -1,0 +1,243 @@
+v1: 以波峰的定义为例，对于1分钟频率数据的每条k线，对于第i时刻，左右两边的最高价都是逐渐递减的。也就是，
+p(i) >= p(i-1) >= p(i-2) >= ... >= p(i-m),直至出现p(i-m-1) > p(i-m);   
+同时,p(i) >= p(i+1) >= p(i+2) >= ... >= p(i+m),直至出现p(i+m+1) > p(i+m);             
+其中，p(i) 代表第i时刻的最高价。对于一个波峰，要求左右至少各有一个相邻时刻的最高价是低于当前时刻的最高价的。  
+另外，对于每个波峰（波谷）的权重进行计算，计算公式是w = m + n；
+
+https://claude.ai/chat/c0206982-1271-42b9-a8aa-e55fd942cad3（claude:如何在v1基础上进行提升）
+（gemini:如何在v1基础上进行提升）https://gemini.google.com/app/569a336d37a4b5c6?is_sa=1&is_sa=1&android-min-version=301356232&ios-min-version=322.0&campaign_id=bkws&utm_source=sem&utm_source=google&utm_medium=paid-media&utm_medium=cpc&utm_campaign=bkws&utm_campaign=2024enSG_gemfeb&pt=9008&mt=8&ct=p-growth-sem-bkws&gclsrc=aw.ds&gad_source=1&gad_campaignid=20357620797&gbraid=0AAAAApk5Bhmdq3XZ3W9JOHJXpQlIhQ3JB&gclid=CjwKCAjwq9rFBhAIEiwAGVAZPzuQTVD-RcKanPp5F3vQCNGjgkgqy3hUUMYvx2CWCgtsRquy3jmuyxoC1RUQAvD_BwE
+
+1. “幅度”过滤器
+2. 经典的“Swing High / Swing Low”（波段高低点）定义
+3. 交易量权重（Weight）的计算方式
+4. 多时间周期共振
+5. DBSCAN
+
+人工干预？/机械学习给不同方法配权重
+
+v2: 
+Alpha-to-Spot Conversion
+https://www.dwf-labs.com/research/diving-into-binance-alpha-and-spot-listing
+
+
+
+1. CoinMarketCap - Top Binance Alpha Tokens，274种
+https://coinmarketcap.com/view/binance-alpha/?tagSlug=binance-alpha
+
+2. Binance Alpha，525种
+https://coinmarketcap.com/exchanges/binance-alpha/ 
+
+3. Top Binance Alpha Spotlight Coins by Market Cap，212种
+https://www.coingecko.com/en/categories/binance-alpha-spotlight?page=3
+
+
+Binance cex spot(24)
+
+Ondo
+Virtuals Protocol
+Maple Finance
+aixbt by Virtuals
+Cookie DAO
+Huma Finance
+ChainGPT
+Kamino
+Banana For Scale
+MyShell
+Test
+GoPlus
+CZ's Dog
+Haedal Protocol
+NEXPACE
+bigtime
+StakeStone(STO)
+Plume (PLUME)
+Bubblemaps (BMT)
+Succinct (PROVE)
+Reservoir
+Chainbase
+Treehouse
+Towns (TOWNS)
+
+
+https://news.futunn.com/en/post/61215258/is-binance-alpha-dominating-the-cryptocurrency-wallet-market-solely-through?level=2&data_ticket=1756978939866731
+According to data, Binance Alpha has launched a total of 294 projects to date, of which 114 projects have been listed on the contract market, and 36 projects have been listed on the main site spot market. If we only consider the 152 Alpha projects from TGE, airdrops, and Booster, then 72 projects have been listed on the contract market, and 23 projects have been listed on the main site spot market, accounting for 47.5% and 15% respectively.
+一共应该是72种
+代币名称	代码	主要赛道	区块链生态	Binance Alpha 上线日期和时间 (UTC)	Binance 期货上线日期和时间 (UTC)	时间差 (小时)
+Cookie DAO	COOKIE	AI	BNB Chain	2025-01-07 11:30	2025-01-07 11:30	0.0
+Alchemist AI	ALCH	AI	BNB Chain	2025-01-07 11:45	2025-01-07 11:45	0.0
+Swarms	SWARMS	AI	BNB Chain	2025-01-07 12:15	2025-01-07 12:15	0.0
+FIO Protocol	FIO	基础设施	Multi-Chain	2024-09-20 11:30	2024-09-20 11:30	0.0
+Bonfida	FIDA	DeFi	Solana	2024-09-20 11:30	2024-09-20 11:30	0.0
+Neiro	NEIRO	AI	Ethereum	2024-09-20	2024-09-20	N/A
+Turbo	TURBO	Memecoin	Ethereum	2024-09-20	2024-09-20	N/A
+Baby DogeCoin	1MBABYDOGE	Memecoin	BNB Chain	2024-09-20	2024-09-20	N/A
+SLERF	SLERF	Memecoin	Solana	2024-11-21	2024-11-21	N/A
+Secret Network	SCRT	隐私	Cosmos	2024-11-21	2024-11-21	N/A
+ChainGPT	CGPT	AI	BNB Chain	2025-01-10 13:00	2024-12-20	-504.0
+B3	B3	AI	Base	2025-02-13 15:00	2025-02-13 15:00	0.0
+CZ's Dog	CZDOG	Memecoin	BNB Chain	2025-02-14	2025-02-14	N/A
+MyShell	SHELL	AI	Ethereum, BNB	2025-02-27 13:00	2025-02-27	N/A
+FUNToken	FUN	游戏	Ethereum	2025-03-31 11:30	2025-03-31 11:30	0.0
+Enzyme	MLN	DeFi	Ethereum	2025-03-31 11:45	2025-03-31 11:45	0.0
+Haedal Protocol	HAEDAL	Liquid Staking	Sui	2025-05-21	2025-04-30 (BitMEX)	N/A
+aixbt by Virtuals	AIXBT	AI	Base	2025-05-08 11:00	2025-05-08	N/A
+NEXPACE	NXPC	游戏	Multi-Chain	2025-05-15 06:00	2025-05-15 07:30	1.5
+Huma Finance	HUMA	DeFi / RWA	Solana, BNB	2025-05-26 16:00	2025-05-26 21:00	5.0
+Humanity Protocol	H	基础设施	N/A	2025-06-25 09:00	2025-06-25 09:30	0.5
+Zora	ZORA	NFT	Zora Network	2025-07-25	2025-07-25	N/A
+Tag Protocol	TAG	SocialFi	N/A	2025-07-25	2025-07-25	N/A
+Treehouse	TREE	DeFi	N/A	2025-07-29	N/A	N/A
+Ondo Finance	ONDO	RWA	Ethereum	2025-07-23 (Binance.US)	N/A	N/A
+Banana For Scale	BANANA	Memecoin	BNB Chain	2024-08-15 02:00	2024-08-15 02:00	0.0
+GUSDT	GUSDT	N/A	N/A	2024-08-15 12:30	2024-08-15 12:30	0.0
+SuperRare	RARE	NFT	Ethereum	2024-08-15 13:00	2024-08-15 13:00	0.0
+World Liberty Financial	WLFI	DeFi	Ethereum	2025-09-01 13:00	2025-08-23	-192.0
+LINEA	LINEA	Layer 2	Linea	2025-09-01 08:30	2025-09-01 08:30	0.0
+Quack AI	Q	AI	N/A	2025-09-02 07:00	2025-09-02 07:30	0.5
+Somnia	SOMI	元宇宙	Multi-Chain	2025-09-02 08:00	2025-09-02 08:00	0.0
+Portal to Bitcoin	PTB	基础设施	Multi-Chain	2025-09-03 12:00	2025-09-03 12:30	0.5
+Aria.AI	ARIA	AI	N/A	2025-08-21	2025-09-03 11:00	300.0+
+TAKE	TAKE	N/A	N/A	2025-09-03 11:15	2025-09-03 11:15	0.0
+Mitosis	MITO	基础设施	Multi-Chain	2025-08-28 14:00	2025-08-28 14:30	0.5
+WorldShards	SHARDS	游戏	N/A	2025-09-05	N/A	N/A
+Boost	BOOST	N/A	N/A	2025-09-05	N/A	N/A
+Virtuals Protocol	VIRTUAL	AI	Base, Solana	2025-01-01 (ATH)	2025-01-01 (est.)	N/A
+Maple Finance	MPL	DeFi / RWA	Ethereum, Solana	2025-Q2	N/A	N/A
+Kamino	KMNO	DeFi	Solana	2024-12-15 (ATH)	N/A	N/A
+Test	TEST	Memecoin	BNB Chain	N/A	N/A	N/A
+GoPlus Security	GPS	安全	Ethereum	2025-01-31 (ATH)	N/A	N/A
+Sidekick	N/A	N/A	N/A	2025-Q3	N/A	N/A
+Baby Shark Universe	N/A	游戏	N/A	2025-Q3	N/A	N/A
+SatLayer	N/A	Layer 2	N/A	2025-Q3	N/A	N/A
+World3	N/A	游戏	N/A	2025-Q3	N/A	N/A
+Overlay Protocol	N/A	DeFi	N/A	2025-Q3	N/A	N/A
+PublicAI	N/A	AI	N/A	2025-Q3	N/A	N/A
+TCOM Global	N/A	N/A	N/A	2025-Q3	N/A	N/A
+Codatta	XNY	AI	N/A	2025-Q3	2025-08-13	N/A
+SwarmNode.ai	SNAI	AI	N/A	2025-Q3	N/A	N/A
+BNB Card	BNB CARD	支付	BNB Chain	2025-Q3	N/A	N/A
+Hive AI	BUZZ	AI	N/A	2025-Q3	N/A	N/A
+SOON	SOON	基础设施	N/A	2025-Q3	N/A	N/A
+Verasity	VRA	广告科技	N/A	2025-Q3	N/A	N/A
+MIA	MIA	N/A	N/A	2025-Q3	N/A	N/A
+GameBuild	N/A	游戏	N/A	2025-Q3	N/A	N/A
+SPX6900	SPX	Memecoin	N/A	2025-Q3	N/A	N/A
+BSquared Network	B2	Layer 2	Bitcoin	2025-05	N/A	N/A
+OKZOO	AIOT	AI	N/A	2025-05	N/A	N/A
+Polyhedra Network	ZKJ	基础设施	Multi-Chain	2025-05	N/A	N/A
+MYX Finance	MYX	DeFi	Multi-Chain	2025-05	N/A	N/A
+Donkey	DONKEY	N/A	N/A	2025-05	N/A	N/A
+Boop	BOOP	Memecoin	N/A	2025-05	N/A	N/A
+Milk	MILK	Memecoin	N/A	2025-05	N/A	N/A
+SkyAI	SKYAI	AI	N/A	2025-05	N/A	N/A
+REVOX	REX	AI / SocialFi	N/A	N/A	N/A	N/A
+Vita Inu	VINU	Memecoin	Vite, BNB	N/A	N/A	N/A
+Fartcoin
+Moo Deng
+memecore
+
+
+一共24种上架binance cex spot
+代币名称	代码
+Ondo	ONDO
+Virtuals Protocol	VIRTUAL
+Maple Finance	MPL
+aixbt by Virtuals	AIXBT
+Cookie DAO	COOKIE
+Huma Finance	HUMA
+ChainGPT	CGPT
+Kamino	KMNO
+Banana For Scale	BANANA
+MyShell	SHELL
+Test	TEST
+GoPlus	GPS
+CZ's Dog	CZDOG
+Haedal Protocol	HAEDAL
+NEXPACE	NXPC
+bigtime	BIGTIME
+StakeStone	STO
+Plume	PLUME
+Bubblemaps	BMT
+Succinct	PROVE
+Reservoir	DAM
+Chainbase	N/A
+Treehouse	TREE
+Towns	TOWNS
+
+
+一共72种上架binance cex future
+Reservoir (DAM)
+代币名称	代码
+Cookie DAO	COOKIE
+Alchemist AI	ALCH
+Swarms	SWARMS
+FIO Protocol	FIO
+Bonfida	FIDA
+Neiro	NEIRO
+Turbo	TURBO
+Baby DogeCoin	1MBABYDOGE
+SLERF	SLERF
+Secret Network	SCRT
+ChainGPT	CGPT
+B3	B3
+CZ's Dog	CZDOG
+MyShell	SHELL
+FUNToken	FUN
+Enzyme	MLN
+Haedal Protocol	HAEDAL
+aixbt by Virtuals	AIXBT
+NEXPACE	NXPC
+Huma Finance	HUMA
+Humanity Protocol	H
+Zora	ZORA
+Tag Protocol	TAG
+Treehouse	TREE
+Ondo Finance	ONDO
+Banana For Scale	BANANA
+GUSDT	GUSDT
+SuperRare	RARE
+World Liberty Financial	WLFI
+LINEA	LINEA
+Quack AI	Q
+Somnia	SOMI
+Portal to Bitcoin	PTB
+Aria.AI	ARIA
+TAKE	TAKE
+Mitosis	MITO
+WorldShards	SHARDS
+Boost	BOOST
+Virtuals Protocol	VIRTUAL
+Maple Finance	MPL
+Kamino	KMNO
+Test	TEST
+GoPlus Security	GPS
+Sidekick	N/A
+Baby Shark Universe	N/A
+SatLayer	N/A
+World3	N/A
+Overlay Protocol	N/A
+PublicAI	N/A
+TCOM Global	N/A
+Codatta	XNY
+SwarmNode.ai	SNAI
+BNB Card	BNB CARD
+Hive AI	BUZZ
+SOON	SOON
+Verasity	VRA
+MIA	MIA
+GameBuild	N/A
+SPX6900	SPX
+BSquared Network	B2
+OKZOO	AIOT
+Polyhedra Network	ZKJ
+MYX Finance	MYX
+Donkey	DONKEY
+Boop	BOOP
+Milk	MILK
+SkyAI	SKYAI
+REVOX	REX
+Vita Inu	VINU
+Fartcoin	N/A
+Moo Deng	N/A
+memecore	N/A
+ 

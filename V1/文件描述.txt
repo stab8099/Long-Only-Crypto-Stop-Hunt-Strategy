@@ -1,0 +1,22 @@
+backtest_price_1m_optimized: 优化版测量不同参数组合下策略的表现
+optimized_calculations：是上面backtest_price_1m_optimized的组件
+backtest_price_1m：基础版，跑的死慢
+compound_profit_calculator：计算复利累积收益
+performance_summary_optimized_x.txt：不同批次的backtest_price_1m_optimized回测结果
+
+strategy_price_1m：核心策略一：条件三价格反转
+strategy_price_1m_params：设置参数组合范围
+strategy_profit_curves：将transactions_optimized内的csv文件的数据用累积收益曲线展现出来
+
+strategy_TBR_1m：核心策略二：条件三taker buy ratio突破
+strategy_TBR_1m_params：设置参数组合范围
+
+efficient_strategy_curves：运行这个来获得包含“不同”参数组合下的策略的累积收益曲线
+
+v1/specific_para_analysis/trading_analysis： 运行这个来获得包含“特定”参数组合下的策略的累积收益曲线以及每月收益情况（并且还能和btc每月涨幅情况进行比较）
+
+写一个程序看挣钱和亏钱的二项分布（）1.价格变化幅度（price_change_ratio和盈利情况） 2. tb & tbr 3.价格反转（将大周期MA的限制转换成小周期MA的限制）
+
+post_transaction_analysis.py:将生成的csv的每笔交易按照pnl大小进行排序
+
+策略应该是严格止损，宽松止盈

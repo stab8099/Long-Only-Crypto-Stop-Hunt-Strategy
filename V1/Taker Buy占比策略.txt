@@ -1,0 +1,42 @@
+# 使用的数据是1分钟频率的（strategy-Stop_Hunt-V0/dataset/BTCUSDT_SPOT.h5），数据回测仅考虑btc
+
+# 多单入场条件
+# 1. 大周期内价格下跌（达到一定的幅度）
+price < price.rolling(window_B).mean()
+
+# 2. 大周期内Taker Buy Volume和Taker Buy Ratio都在上升(且到达一定的幅度)
+taker_buy > taker_buy.rolling(window_B) & taker_buy_ratio > taker_buy_ratio(window_B)
+
+# 3. 小周期taker buy MA 突破 大周期 taker buy MA的布林带
+bias = (taker_buy.rolling(window_S).mean() - taker_buy.rolling(window_B).mean()) # Taker Buy偏差
+bias_ma = bias.rolling(window_B).mean() # 偏差MA
+bias_std = bias.rolling(window_B).std() # 偏差标准差
+bias > bias_ma + crit * bias_std
+
+# 多单简化出场条件
+# 入场后的一个小周期窗口，例如小周期长度为1小时，则入场的1个小时之后为出场点
+
+# 空单入场条件
+# 1. 大周期内价格上涨（达到一定的幅度）
+price > price.rolling(window_B).mean()
+
+# 2. 大周期内Taker Taker Sell Volume和Taker Sell Ratio都在上升(且到达一定的幅度)
+taker_sell = volume - taker_buy
+taker_sell > taker_sell.rolling(window_B) & taker_sell_ratio > taker_sell_ratio(window_B)
+
+# 3. 小周期taker buy MA 突破 大周期 taker buy MA的布林带
+bias = (taker_buy.rolling(window_S).mean() - taker_buy.rolling(window_B).mean()) # Taker Buy偏差
+bias_ma = bias.rolling(window_B).mean() # 偏差MA
+bias_std = bias.rolling(window_B).std() # 偏差标准差
+bias < bias_ma - crit * bias_std
+
+# 空单简化出场条件
+# 入场后的一个小周期窗口，例如小周期长度为1小时，则入场的1个小时之后为出场点
+
+# 参数选项
+window_B = [4h, 1d, 3d, 7d, 14d]
+window_S = [5m, 15m, 1h, 4h]
+
+
+# 大周期价格下跌（描述二）
+# (price.rolling(window_B).mean() - price) / price.rolling(window_B).mean() > threshold

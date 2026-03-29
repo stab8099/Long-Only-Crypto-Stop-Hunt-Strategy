@@ -1,0 +1,15 @@
+组合A (日内交易): window_B = 60 (1小时), window_S = 5 (分钟)
+
+组合B (波段交易): window_B = 240 (4小时), window_S = 15 (分钟)
+
+volume_lookback_period: 20
+
+cvd_smooth_window: 3
+
+rebound_threshold: 0.005, 0.007, 0.01, 0.02, 0.03
+
+volume_multiplier: 1.2, 1.4, 1.6, 2, 2.5
+taker_buy_ratio_threshold: 0.53, 0.55, 0.6, 0.65
+
+volumeExit_multiplier = volume_multiplier
+taker_sell_ratio_threshold = taker_buy_ratio_threshold
