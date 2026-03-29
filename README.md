@@ -4,6 +4,12 @@ This repository is a curated research-and-backtest archive for the Stop Hunt str
 
 It keeps only the core research notes, representative backtest scripts, key result images, and the main strategy programs. Raw datasets, large transaction logs, cache files, and debugging clutter are intentionally excluded.
 
+## Why "Long-Only"
+
+The repository is named `Long-Only` because, across the stop-hunt research line, the long side produced materially better results than the short side.
+
+The historical backtests originally kept both long and short logic for comparison, so some preserved source files still contain symmetric short-side rules. However, the research conclusion was that the long direction was much stronger and more attractive in practice, which is why this archive is presented under the `Long-Only` label.
+
 ## What This Project Studied
 
 ### V0: Original stop-hunt hypothesis
